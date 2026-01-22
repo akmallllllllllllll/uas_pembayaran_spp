@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Dashboard - Manajemen Pembayaran Siswa</title>
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="p-5 bg-light">
+    <div class="container bg-white p-4 shadow rounded">
+      <div class="d-flex justify-content-between align-items-center mb-4">
+        <h3>Manajemen Data Siswa & Pembayaran</h3>
+        <div>
+          <button class="btn btn-primary me-2" onclick="showAddModal()">
+            + Tambah Pembayaran
+          </button>
+          <button onclick="logout()" class="btn btn-danger">Logout</button>
+        </div>
+      </div>
+
+      <table class="table table-hover table-bordered">
+        <thead class="table-dark">
+          <tr>
+            <th>NISN</th>
+            <th>Nama Siswa</th>
+            <th>Kelas</th>
+            <th>Bulan</th>
+            <th>Jumlah Bayar</th>
+            <th class="text-center">Aksi</th>
+          </tr>
+        </thead>
+        <tbody id="main-table"></tbody>
+      </table>
+    </div>
+
+    <div id="pembayaranModal" class="modal fade" tabindex="-1">
+      <div class="modal-dialog">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 id="modalTitle" class="modal-title">Form Pembayaran</h5>
+            <button
+              type="button"
+              class="btn-close"
+              data-bs-dismiss="modal"
+            ></button>
+          </div>
+          <div class="modal-body">
+            <input type="hidden" id="pembayaranId" />
+
+            <div class="mb-3">
+              <label class="form-label">Pilih Siswa</label>
+              <select id="siswaSelect" class="form-select">
+                <option value="">-- Pilih Siswa --</option>
+              </select>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label">Bulan Dibayar</label>
+              <select id="bulan" class="form-select">
+                <option value="Januari">Januari</option>
+                <option value="Februari">Februari</option>
+                <option value="Maret">Maret</option>
+                <option value="April">April</option>
+                <option value="Mei">Mei</option>
+                <option value="Juni">Juni</option>
+                <option value="Juli">Juli</option>
+                <option value="Agustus">Agustus</option>
+                <option value="September">September</option>
+                <option value="Oktober">Oktober</option>
+                <option value="November">November</option>
+                <option value="Desember">Desember</option>
+              </select>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label">Jumlah Bayar (Rp)</label>
+              <input
+                type="number"
+                id="jumlah"
+                class="form-control"
+                placeholder="Contoh: 150000"
+              />
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button
+              type="button"
+              class="btn btn-secondary"
+              data-bs-dismiss="modal"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              class="btn btn-success"
+              onclick="savePembayaran()"
+            >
+              Simpan Data
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script>
+      const API_URL = "http://127.0.0.1:8000/api/pembayaran/";
+      const SISWA_URL = "http://127.0.0.1:8000/api/siswa/";
+      const token = localStorage.getItem("access_token");
+
+      if (!token) window.location.href = "index.html";
+
+      const bootstrapModal = new bootstrap.Modal(
+        document.getElementById("pembayaranModal"),
+      );
+
+      async function loadDaftarSiswa() {
+        try {
+          const response = await fetch(SISWA_URL, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          const data = await response.json();
+          const select = document.getElementById("siswaSelect");
+
+          select.innerHTML = '<option value="">-- Pilih Siswa --</option>';
+          data.forEach((s) => {
+            select.innerHTML += `<option value="${s.id}">${s.nisn} - ${s.nama}</option>`;
+          });
+        } catch (error) {
+          console.error("Gagal memuat daftar siswa:", error);
+        }
+      }
+
+      async function loadData() {
+        try {
+          const response = await fetch(API_URL, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (!response.ok) throw new Error("Gagal mengambil data");
+
+          const data = await response.json();
+          const tableBody = document.getElementById("main-table");
+          tableBody.innerHTML = "";
+
+          if (data.length === 0) {
+            tableBody.innerHTML =
+              '<tr><td colspan="6" class="text-center">Belum ada data pembayaran.</td></tr>';
+            return;
+          }
+
+          data.forEach((item) => {
+            const siswa = item.siswa_detail || {};
+            const namaSiswa = siswa.nama || "Tidak Diketahui";
+            const nisnSiswa = siswa.nisn || "-";
+            const namaKelas = siswa.kelas_detail
+              ? siswa.kelas_detail.nama_kelas
+              : "Belum Set";
+
+            const nominal = new Intl.NumberFormat("id-ID", {
+              style: "currency",
+              currency: "IDR",
+              maximumFractionDigits: 0,
+            }).format(item.jumlah_bayar);
+
+            tableBody.innerHTML += `
+              <tr>
+                <td>${nisnSiswa}</td>
+                <td>${namaSiswa}</td>
+                <td>${namaKelas}</td>
+                <td>${item.bulan_dibayar}</td>
+                <td>${nominal}</td>
+                <td class="text-center">
+                  <button class="btn btn-warning btn-sm me-1" onclick="showEditModal(${item.id})">Edit</button>
+                  <button class="btn btn-danger btn-sm" onclick="deleteData(${item.id})">Hapus</button>
+                </td>
+              </tr>`;
+          });
+        } catch (error) {
+          document.getElementById("main-table").innerHTML =
+            '<tr><td colspan="6" class="text-danger text-center">Gagal memuat data dari server.</td></tr>';
+        }
+      }
+
+      function showAddModal() {
+        loadDaftarSiswa();
+
+        document.getElementById("pembayaranId").value = "";
+        document.getElementById("siswaSelect").value = "";
+        document.getElementById("bulan").value = "Januari";
+        document.getElementById("jumlah").value = "";
+        document.getElementById("modalTitle").innerText =
+          "Tambah Pembayaran Baru";
+        bootstrapModal.show();
+      }
+
+      async function showEditModal(id) {
+        try {
+          await loadDaftarSiswa();
+
+          const response = await fetch(`${API_URL}${id}/`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          const item = await response.json();
+
+          document.getElementById("pembayaranId").value = item.id;
+          document.getElementById("siswaSelect").value = item.siswa;
+          document.getElementById("bulan").value = item.bulan_dibayar;
+          document.getElementById("jumlah").value = item.jumlah_bayar;
+          document.getElementById("modalTitle").innerText =
+            "Edit Data Pembayaran";
+          bootstrapModal.show();
+        } catch (error) {
+          alert("Gagal mengambil detail data.");
+        }
+      }
+
+      async function savePembayaran() {
+        const id = document.getElementById("pembayaranId").value;
+        const payload = {
+          siswa: document.getElementById("siswaSelect").value,
+          bulan_dibayar: document.getElementById("bulan").value,
+          jumlah_bayar: document.getElementById("jumlah").value,
+          // Tanggal dikirim otomatis sebagai hari ini oleh backend jika field di model auto_now_add=True
+          // Jika backend mewajibkan tgl_bayar, gunakan baris di bawah:
+          tgl_bayar: new Date().toISOString().split("T")[0],
+        };
+
+        if (!payload.siswa || !payload.jumlah_bayar) {
+          alert("Harap pilih siswa dan isi jumlah bayar!");
+          return;
+        }
+
+        const method = id ? "PUT" : "POST";
+        const url = id ? `${API_URL}${id}/` : API_URL;
+
+        try {
+          const response = await fetch(url, {
+            method: method,
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify(payload),
+          });
+
+          if (response.ok) {
+            bootstrapModal.hide();
+            loadData();
+            alert("Data berhasil disimpan!");
+          } else {
+            alert("Gagal menyimpan data.");
+          }
+        } catch (error) {
+          alert("Terjadi kesalahan koneksi.");
+        }
+      }
+
+      async function deleteData(id) {
+        if (confirm("Hapus data pembayaran ini?")) {
+          try {
+            const response = await fetch(`${API_URL}${id}/`, {
+              method: "DELETE",
+              headers: { Authorization: `Bearer ${token}` },
+            });
+            if (response.ok) {
+              loadData();
+              alert("Data berhasil dihapus.");
+            }
+          } catch (error) {
+            alert("Gagal menghapus data.");
+          }
+        }
+      }
+
+      function logout() {
+        localStorage.removeItem("access_token");
+        window.location.href = "index.html";
+      }
+
+      loadData();
+    </script>
+  </body>
+</html>
